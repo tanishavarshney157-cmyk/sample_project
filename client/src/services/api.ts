@@ -1,6 +1,23 @@
 import { useAppStore } from '../store/useAppStore';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+function resolveApiBase(): string {
+  const raw = (import.meta.env.VITE_API_URL || '/api/v1').trim();
+  const withoutTrailing = raw.replace(/\/+$/, '');
+  if (!withoutTrailing) return '/api/v1';
+  // Prevent accidental /api/v1/api/v1 duplication
+  return withoutTrailing.replace(/(\/api\/v1)+$/, '/api/v1');
+}
+
+const API_BASE = resolveApiBase();
+
+export function getApiBaseUrl(): string {
+  return API_BASE;
+}
+
+function normalizeEndpointPath(path: string): string {
+  const withSlash = path.startsWith('/') ? path : `/${path}`;
+  return withSlash.replace(/^\/api\/v1(?=\/|$)/, '') || '/';
+}
 
 export class ApiError extends Error {
   status: number;
@@ -17,6 +34,7 @@ export class ApiError extends Error {
 async function rawFetch<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const state = useAppStore.getState();
   const headers = new Headers(init.headers);
+  const endpoint = normalizeEndpointPath(path);
 
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -28,13 +46,18 @@ async function rawFetch<T>(path: string, init: RequestInit = {}, retried = false
     headers.set('X-Guest-Token', state.guestToken);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_BASE}${endpoint}`, {
     ...init,
     headers,
     credentials: 'include',
   });
 
-  if (res.status === 401 && !retried && !path.includes('/auth/refresh') && !path.includes('/auth/login')) {
+  if (
+    res.status === 401 &&
+    !retried &&
+    !endpoint.includes('/auth/refresh') &&
+    !endpoint.includes('/auth/login')
+  ) {
     const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
@@ -71,10 +94,19 @@ async function rawFetch<T>(path: string, init: RequestInit = {}, retried = false
 export const api = {
   get: <T>(path: string) => rawFetch<T>(path, { method: 'GET' }),
   post: <T>(path: string, body?: unknown) =>
-    rawFetch<T>(path, { method: 'POST', body: body !== undefined ? JSON.stringify(body) : undefined }),
+    rawFetch<T>(path, {
+      method: 'POST',
+      body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+    }),
   patch: <T>(path: string, body?: unknown) =>
-    rawFetch<T>(path, { method: 'PATCH', body: body !== undefined ? JSON.stringify(body) : undefined }),
+    rawFetch<T>(path, {
+      method: 'PATCH',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
   put: <T>(path: string, body?: unknown) =>
-    rawFetch<T>(path, { method: 'PUT', body: body !== undefined ? JSON.stringify(body) : undefined }),
+    rawFetch<T>(path, {
+      method: 'PUT',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
   delete: <T>(path: string) => rawFetch<T>(path, { method: 'DELETE' }),
 };

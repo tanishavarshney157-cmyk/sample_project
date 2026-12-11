@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
@@ -103,7 +103,7 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md px-6 py-16">
-      <PageMeta title="Sign In | VASTA" canonicalPath="/login" />
+      <PageMeta title="Sign In | VASTA" canonicalPath="/login" noIndex />
       <div className="border border-[#C9A45C]/35 bg-white p-8">
         <p className="text-center text-[11px] uppercase tracking-[0.25em] text-[#C9A45C]">
           VASTA Patron Portal
@@ -222,11 +222,23 @@ export function LoginPage() {
         )}
 
         <div className="mt-6 border-t border-[#063D30]/10 pt-5 text-center text-xs">
-          {caps && !caps.googleConfigured && (
-            <p className="mb-3 text-[11px] text-[#10251E]/55">
-              Google Sign-In requires `GOOGLE_CLIENT_ID` configuration.
-            </p>
-          )}
+          <GoogleSignInSection
+            googleConfigured={Boolean(caps?.googleConfigured)}
+            onToken={async (idToken) => {
+              setLoading(true);
+              try {
+                const res = await api.post<{ data: { user: AuthUser; accessToken: string } }>(
+                  '/auth/google',
+                  { idToken }
+                );
+                await afterLogin(res.data.user, res.data.accessToken);
+              } catch (err) {
+                addToast(err instanceof Error ? err.message : 'Google Sign-In failed', 'error');
+              } finally {
+                setLoading(false);
+              }
+            }}
+          />
           <p className="text-[#10251E]/75">
             New to VASTA?{' '}
             <Link to="/register" className="font-semibold text-[#063D30] underline">
@@ -267,7 +279,7 @@ export function RegisterPage() {
 
   return (
     <div className="mx-auto max-w-md px-6 py-16">
-      <PageMeta title="Create Account | VASTA" canonicalPath="/register" />
+      <PageMeta title="Create Account | VASTA" canonicalPath="/register" noIndex />
       <div className="border border-[#C9A45C]/35 bg-white p-8">
         <h1 className="text-center font-display text-4xl text-[#063D30]">Create Account</h1>
         <form onSubmit={handleSubmit} className="mt-6 space-y-4 text-xs">
@@ -339,7 +351,7 @@ export function ForgotPasswordPage() {
 
   return (
     <div className="mx-auto max-w-md px-6 py-16">
-      <PageMeta title="Forgot Password | VASTA" />
+      <PageMeta title="Forgot Password | VASTA" noIndex />
       <div className="border border-[#C9A45C]/35 bg-white p-8">
         <h1 className="font-display text-3xl text-[#063D30]">Reset Password</h1>
         <form
@@ -399,7 +411,7 @@ export function ResetPasswordPage() {
 
   return (
     <div className="mx-auto max-w-md px-6 py-16">
-      <PageMeta title="Set New Password | VASTA" />
+      <PageMeta title="Set New Password | VASTA" noIndex />
       <div className="border border-[#C9A45C]/35 bg-white p-8">
         <h1 className="font-display text-3xl text-[#063D30]">Set New Password</h1>
         <form
@@ -433,6 +445,114 @@ export function ResetPasswordPage() {
             Update Password
           </button>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function GoogleSignInSection({
+  googleConfigured,
+  onToken,
+}: {
+  googleConfigured: boolean;
+  onToken: (idToken: string) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+  useEffect(() => {
+    if (!googleConfigured || !googleClientId || !containerRef.current) return;
+
+    const initButton = () => {
+      const g = (window as unknown as {
+        google?: {
+          accounts?: {
+            id?: {
+              initialize: (cfg: { client_id: string; callback: (resp: { credential: string }) => void }) => void;
+              renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+            };
+          };
+        };
+      }).google;
+
+      if (!g?.accounts?.id || !containerRef.current) return;
+      g.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (resp) => {
+          if (resp.credential) onToken(resp.credential);
+        },
+      });
+      containerRef.current.innerHTML = '';
+      g.accounts.id.renderButton(containerRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+      });
+    };
+
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      initButton();
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initButton;
+    document.head.appendChild(script);
+  }, [googleConfigured, googleClientId, onToken]);
+
+  if (!googleConfigured || !googleClientId) {
+    return (
+      <p className="mb-3 text-[11px] text-[#10251E]/55">
+        Google Sign-In unavailable (configure GOOGLE_CLIENT_ID &amp; VITE_GOOGLE_CLIENT_ID to enable).
+      </p>
+    );
+  }
+
+  return <div ref={containerRef} className="mb-4 flex justify-center" />;
+}
+
+export function VerifyEmailPage() {
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState<'verifying' | 'ok' | 'error'>('verifying');
+  const [msg, setMsg] = useState('Verifying your email address...');
+
+  useEffect(() => {
+    const token = params.get('token');
+    if (!token) {
+      setStatus('error');
+      setMsg('Verification token is missing.');
+      return;
+    }
+    api
+      .post('/auth/verify-email', { token })
+      .then(() => {
+        setStatus('ok');
+        setMsg('Your email address has been verified.');
+      })
+      .catch((err) => {
+        setStatus('error');
+        setMsg(err instanceof Error ? err.message : 'Verification link is invalid or expired.');
+      });
+  }, [params]);
+
+  return (
+    <div className="mx-auto max-w-md px-6 py-20 text-center">
+      <PageMeta title="Verify Email | VASTA" noIndex />
+      <div className="border border-[#C9A45C]/35 bg-white p-8">
+        <h1 className="font-display text-3xl text-[#063D30]">
+          {status === 'ok' ? 'Email Verified' : status === 'error' ? 'Verification Failed' : 'Verifying Email'}
+        </h1>
+        <p className="mt-3 text-xs text-[#10251E]/75">{msg}</p>
+        <Link
+          to="/login"
+          className="mt-6 inline-block bg-[#063D30] px-6 py-2.5 text-xs uppercase tracking-wider text-white"
+        >
+          Proceed to Sign In
+        </Link>
       </div>
     </div>
   );

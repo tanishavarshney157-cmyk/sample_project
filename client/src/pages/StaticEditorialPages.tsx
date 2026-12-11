@@ -310,7 +310,7 @@ export function BlogDetailPage() {
 export function NotFoundPage() {
   return (
     <div className="mx-auto max-w-xl px-6 py-24 text-center">
-      <PageMeta title="404 — Page Not Found | VASTA" />
+      <PageMeta title="404 — Page Not Found | VASTA" noIndex />
       <p className="text-xs uppercase tracking-[0.26em] text-[#C9A45C]">404</p>
       <h1 className="mt-2 font-display text-5xl text-[#063D30]">Page Not Found</h1>
       <p className="mt-3 text-sm text-[#10251E]/70">

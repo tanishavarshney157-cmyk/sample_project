@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { isDatabaseConnected } from '../config/db.js';
-import { env } from '../config/env.js';
+import { effectiveClientUrl, effectiveServerUrl, env, isVercel } from '../config/env.js';
 import { Product, Collection, Category, BlogPost } from '../models/index.js';
 import { getAuthProviderCapabilities } from '../services/authService.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -14,9 +14,12 @@ router.get('/health', (_req, res) => {
     databaseConnected: isDatabaseConnected(),
     uptimeSeconds: Math.round(process.uptime()),
     environment: env.NODE_ENV,
+    runtime: isVercel ? 'vercel-serverless' : 'node-server',
     providers: {
       ...getAuthProviderCapabilities(),
-      cloudinaryConfigured: Boolean(env.CLOUDINARY_CLOUD_NAME),
+      cloudinaryConfigured: Boolean(
+        env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET
+      ),
       emailProvider: env.EMAIL_PROVIDER,
     },
   });
@@ -30,7 +33,7 @@ export const openApiSpec = {
     description:
       'REST APIs for VASTA Gold & Diamond Jewellery platform — authentication, dynamic catalogue, server-side pricing, COD checkout, manual shipping, customer dashboard, and RBAC admin panel.',
   },
-  servers: [{ url: `${env.SERVER_URL}/api/v1` }],
+  servers: [{ url: `${effectiveServerUrl}/api/v1` }],
   paths: {
     '/health': { get: { summary: 'API & Database Health Check' } },
     '/auth/register': { post: { summary: 'Register customer account' } },
@@ -46,15 +49,31 @@ export const openApiSpec = {
     '/orders/track': { get: { summary: 'Track order status timeline' } },
     '/shipping/quote': { post: { summary: 'Check postal serviceability & COD eligibility' } },
     '/admin/analytics': { get: { summary: 'Database-driven admin analytics' } },
+    '/admin/upload': { post: { summary: 'Upload product media to Cloudinary' } },
   },
 };
 
 export const seoRouter = Router();
 
+function getBaseUrlFromReq(req: { headers: Record<string, unknown>; protocol?: string }): string {
+  const host = typeof req.headers['x-forwarded-host'] === 'string'
+    ? req.headers['x-forwarded-host']
+    : typeof req.headers.host === 'string'
+      ? req.headers.host
+      : '';
+  const proto = typeof req.headers['x-forwarded-proto'] === 'string'
+    ? req.headers['x-forwarded-proto']
+    : req.protocol || 'https';
+  if (effectiveClientUrl && !effectiveClientUrl.includes('localhost')) {
+    return effectiveClientUrl.replace(/\/$/, '');
+  }
+  return host ? `${proto}://${host}` : effectiveClientUrl.replace(/\/$/, '');
+}
+
 seoRouter.get(
   '/sitemap.xml',
-  asyncHandler(async (_req, res) => {
-    const base = env.CLIENT_URL.replace(/\/$/, '');
+  asyncHandler(async (req, res) => {
+    const base = getBaseUrlFromReq(req);
     const [products, collections, categories, blogs] = await Promise.all([
       Product.find({ status: 'published' }).select('slug updatedAt').lean(),
       Collection.find({ isActive: true }).select('slug updatedAt').lean(),
@@ -73,25 +92,46 @@ seoRouter.get(
       '/contact',
       '/faq',
       '/blog',
+      '/guides/ring-size',
+      '/guides/diamond-buying',
+      '/guides/gold-purity',
+      '/guides/jewellery-care',
     ];
 
+    const escapeXml = (str: string) =>
+      str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
     const urls = [
-      ...staticPaths.map((p) => `<url><loc>${base}${p}</loc></url>`),
-      ...categories.map((c) => `<url><loc>${base}/shop?category=${c.slug}</loc></url>`),
-      ...collections.map((c) => `<url><loc>${base}/shop?collection=${c.slug}</loc></url>`),
-      ...products.map((p) => `<url><loc>${base}/product/${p.slug}</loc></url>`),
-      ...blogs.map((b) => `<url><loc>${base}/blog/${b.slug}</loc></url>`),
+      ...staticPaths.map((p) => `<url><loc>${escapeXml(`${base}${p}`)}</loc></url>`),
+      ...categories.map((c) => `<url><loc>${escapeXml(`${base}/shop?category=${c.slug}`)}</loc></url>`),
+      ...collections.map((c) => `<url><loc>${escapeXml(`${base}/shop?collection=${c.slug}`)}</loc></url>`),
+      ...products.map(
+        (p) =>
+          `<url><loc>${escapeXml(`${base}/product/${p.slug}`)}</loc>${
+            p.updatedAt ? `<lastmod>${new Date(p.updatedAt).toISOString()}</lastmod>` : ''
+          }</url>`
+      ),
+      ...blogs.map(
+        (b) =>
+          `<url><loc>${escapeXml(`${base}/blog/${b.slug}`)}</loc>${
+            b.updatedAt ? `<lastmod>${new Date(b.updatedAt).toISOString()}</lastmod>` : ''
+          }</url>`
+      ),
     ].join('');
 
     res.setHeader('Content-Type', 'application/xml');
-    res.send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
+    res.send(
+      `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`
+    );
   })
 );
 
-seoRouter.get('/robots.txt', (_req, res) => {
-  const base = env.CLIENT_URL.replace(/\/$/, '');
+seoRouter.get('/robots.txt', (req, res) => {
+  const base = getBaseUrlFromReq(req);
   res.setHeader('Content-Type', 'text/plain');
-  res.send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: ${base}/sitemap.xml\n`);
+  res.send(
+    `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nDisallow: /checkout\nDisallow: /cart\nDisallow: /wishlist\nDisallow: /login\nDisallow: /register\nDisallow: /forgot-password\nDisallow: /reset-password\nSitemap: ${base}/api/v1/sitemap.xml\n`
+  );
 });
 
 export default router;

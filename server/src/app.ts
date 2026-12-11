@@ -4,7 +4,8 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
-import { allowedOrigins } from './config/env.js';
+import { connectDatabase } from './config/db.js';
+import { isOriginAllowed } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { csrfOriginCheck, generalApiLimiter, sanitizeInputs } from './middleware/security.js';
 import adminRoutes from './routes/adminRoutes.js';
@@ -15,6 +16,9 @@ import commercePublicRoutes from './routes/commercePublicRoutes.js';
 import healthRoutes, { openApiSpec, seoRouter } from './routes/healthRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import { ensureDefaultRoles } from './services/authService.js';
+
+let rolesInitialized = false;
 
 export function createApp() {
   const app = express();
@@ -30,7 +34,7 @@ export function createApp() {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
+        if (isOriginAllowed(origin)) {
           callback(null, true);
         } else {
           callback(new Error('Origin not allowed by CORS policy'));
@@ -46,10 +50,30 @@ export function createApp() {
   app.use(cookieParser());
   app.use(sanitizeInputs);
   app.use(csrfOriginCheck);
+
+  // Ensure MongoDB connection & default RBAC roles are ready for serverless cold starts
+  app.use('/api', async (req, _res, next) => {
+    try {
+      if (req.path === '/v1/openapi.json' || req.path.startsWith('/docs')) {
+        next();
+        return;
+      }
+      await connectDatabase();
+      if (!rolesInitialized) {
+        await ensureDefaultRoles();
+        rolesInitialized = true;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.use('/api', generalApiLimiter);
 
-  // SEO endpoints
+  // SEO endpoints (available under /api/v1/sitemap.xml and /sitemap.xml)
   app.use('/', seoRouter);
+  app.use('/api/v1', seoRouter);
 
   // OpenAPI / Swagger docs
   app.get('/api/v1/openapi.json', (_req, res) => res.json(openApiSpec));

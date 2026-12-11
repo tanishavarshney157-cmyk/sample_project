@@ -1,10 +1,12 @@
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
-import { env } from './config/env.js';
+import { env, isVercel } from './config/env.js';
 import { ensureDefaultRoles } from './services/authService.js';
 import { logger } from './utils/logger.js';
 
-async function bootstrap() {
+const app = createApp();
+
+async function startLocalServer() {
   await connectDatabase();
   await ensureDefaultRoles();
 
@@ -13,7 +15,6 @@ async function bootstrap() {
     await runDatabaseSeed();
   }
 
-  const app = createApp();
   const server = app.listen(env.PORT, () => {
     logger.info(`VASTA API server running on http://localhost:${env.PORT}/api/v1`);
     logger.info(`OpenAPI docs available at http://localhost:${env.PORT}/api/docs`);
@@ -31,7 +32,15 @@ async function bootstrap() {
   process.on('SIGTERM', shutdown);
 }
 
-bootstrap().catch((err) => {
-  logger.error('Failed to start VASTA API server', { error: err instanceof Error ? err.message : String(err) });
-  process.exit(1);
-});
+// Export default Express app for Vercel Serverless / Fluid Compute runtime
+export default app;
+
+// Only start HTTP listener when running outside Vercel serverless & test runners
+if (!isVercel && env.NODE_ENV !== 'test') {
+  startLocalServer().catch((err) => {
+    logger.error('Failed to start VASTA API server', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    process.exit(1);
+  });
+}

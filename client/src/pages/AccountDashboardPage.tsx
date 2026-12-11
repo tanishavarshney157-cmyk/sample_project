@@ -135,7 +135,7 @@ export function AccountDashboardPage() {
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-6 py-20 text-center">
-        <PageMeta title="Account | VASTA" />
+        <PageMeta title="Account | VASTA" noIndex />
         <h1 className="font-display text-4xl text-[#063D30]">Patron Account</h1>
         <p className="mt-2 text-sm text-[#10251E]/70">
           Please sign in to access your orders, invoices, saved addresses, and support tickets.
@@ -154,7 +154,7 @@ export function AccountDashboardPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-10 md:px-10">
-      <PageMeta title="My Account | VASTA" canonicalPath="/account" />
+      <PageMeta title="My Account | VASTA" canonicalPath="/account" noIndex />
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#063D30]/15 pb-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.25em] text-[#C9A45C]">Patron Dashboard</p>

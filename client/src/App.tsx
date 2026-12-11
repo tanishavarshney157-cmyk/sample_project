@@ -13,6 +13,7 @@ import {
   LoginPage,
   RegisterPage,
   ResetPasswordPage,
+  VerifyEmailPage,
 } from './pages/AuthPages';
 import { AccountDashboardPage } from './pages/AccountDashboardPage';
 import {
@@ -72,6 +73,7 @@ export function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/account" element={<AccountDashboardPage />} />
 
               <Route path="/about" element={<AboutPage />} />

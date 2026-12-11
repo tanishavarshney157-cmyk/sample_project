@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { allowedOrigins } from '../config/env.js';
+import { isOriginAllowed } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
 
 function stripDangerousOperators(input: unknown): unknown {
@@ -53,7 +53,7 @@ export function csrfOriginCheck(req: Request, _res: Response, next: NextFunction
   }
 
   const origin = req.headers.origin;
-  if (origin && !allowedOrigins.includes(origin)) {
+  if (origin && !isOriginAllowed(origin)) {
     next(new AppError('Invalid request origin', 403, 'CSRF_ORIGIN_MISMATCH'));
     return;
   }

@@ -41,7 +41,7 @@ export function WishlistPage() {
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-6 py-20 text-center">
-        <PageMeta title="Wishlist | VASTA" />
+        <PageMeta title="Wishlist | VASTA" noIndex />
         <Heart className="mx-auto h-10 w-10 text-[#C9A45C]" />
         <h1 className="mt-4 font-display text-4xl text-[#063D30]">Your Saved Wishlist</h1>
         <p className="mt-3 text-sm text-[#10251E]/75">
@@ -61,7 +61,7 @@ export function WishlistPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-10 md:px-10">
-      <PageMeta title="Wishlist | VASTA" canonicalPath="/wishlist" />
+      <PageMeta title="Wishlist | VASTA" canonicalPath="/wishlist" noIndex />
       <Breadcrumbs items={[{ label: 'Wishlist' }]} />
       <h1 className="font-display text-4xl text-[#063D30]">Your Curated Wishlist ({items.length})</h1>
 

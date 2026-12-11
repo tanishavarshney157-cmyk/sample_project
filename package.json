@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "VASTA — Premium 3D Luxury Gold & Diamond Jewellery E-Commerce Platform",
+  "engines": {
+    "node": "22.x"
+  },
   "workspaces": [
     "client",
     "server"

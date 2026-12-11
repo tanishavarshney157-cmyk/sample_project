@@ -73,16 +73,20 @@ export function ProductDetailPage() {
 
   const product = data?.data;
 
+  const defaultVarId = product?.defaultVariant?._id;
+  const firstVarId = product?.variants?.[0]?._id;
+  const prodId = product?._id;
+
   useEffect(() => {
-    if (product?.defaultVariant?._id) {
-      setSelectedVariantId(product.defaultVariant._id);
-    } else if (product?.variants?.[0]?._id) {
-      setSelectedVariantId(product.variants[0]._id);
+    if (defaultVarId) {
+      setSelectedVariantId(defaultVarId);
+    } else if (firstVarId) {
+      setSelectedVariantId(firstVarId);
     }
     setActiveImageIdx(0);
     setMediaTab('gallery');
     setDeliveryQuote(null);
-  }, [product?._id]);
+  }, [prodId, defaultVarId, firstVarId]);
 
   const addToCart = useMutation({
     mutationFn: (payload: { productId: string; variantId: string; quantity: number }) =>

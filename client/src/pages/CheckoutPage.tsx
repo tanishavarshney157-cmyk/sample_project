@@ -134,7 +134,7 @@ export function CheckoutPage() {
   if (step === 6 && confirmedOrder) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-14">
-        <PageMeta title="Order Confirmed | VASTA" />
+        <PageMeta title="Order Confirmed | VASTA" noIndex />
         <div className="border border-[#C9A45C]/40 bg-white p-8 text-center md:p-12">
           <CheckCircle2 className="mx-auto h-12 w-12 text-[#063D30]" />
           <p className="mt-3 text-[11px] uppercase tracking-[0.25em] text-[#C9A45C]">
@@ -196,7 +196,7 @@ export function CheckoutPage() {
   if (!cart || cart.items.length === 0) {
     return (
       <div className="mx-auto max-w-2xl px-6 py-20 text-center">
-        <PageMeta title="Checkout | VASTA" />
+        <PageMeta title="Checkout | VASTA" noIndex />
         <h1 className="font-display text-4xl text-[#063D30]">Your Bag is Empty</h1>
         <p className="mt-2 text-sm text-[#10251E]/70">
           Add jewellery pieces to your shopping bag before proceeding to checkout.
@@ -216,7 +216,7 @@ export function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-[1300px] px-6 py-10 md:px-10">
-      <PageMeta title="Secure COD Checkout | VASTA" canonicalPath="/checkout" />
+      <PageMeta title="Secure COD Checkout | VASTA" canonicalPath="/checkout" noIndex />
       <Breadcrumbs items={[{ label: 'Bag', to: '/cart' }, { label: 'Checkout' }]} />
 
       <h1 className="font-display text-4xl text-[#063D30]">VASTA Secure Checkout</h1>

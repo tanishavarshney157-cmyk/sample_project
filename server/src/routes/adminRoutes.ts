@@ -1,5 +1,8 @@
 import { Router } from 'express';
+import crypto from 'crypto';
+import multer from 'multer';
 import { z } from 'zod';
+import { env } from '../config/env.js';
 import { authenticate, requirePermission, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { validateBody } from '../middleware/validate.js';
@@ -387,7 +390,7 @@ router.post(
         metalPurity: (['14K', '18K', '22K', '24K', 'Platinum'].includes(metalPurity) ? metalPurity : '22K') as '22K',
         netWeightGrams: Number(weightStr) || 5,
         grossWeightGrams: (Number(weightStr) || 5) + 0.3,
-        images: [{ url: '/images/products/placeholder-gold.svg', alt: name, isPrimary: true }],
+        images: [{ url: '/images/products/emerald-necklace.png', alt: name, isPrimary: true }],
       });
       await ProductVariant.create({
         productId: prod._id,
@@ -806,5 +809,67 @@ router.patch('/returns/:id', asyncHandler(async (req, res) => {
 
 router.get('/newsletter', asyncHandler(async (_req, res) => sendSuccess(res, await NewsletterSubscriber.find({}).sort({ subscribedAt: -1 }).lean())));
 router.get('/audit-logs', requireRole('super_admin'), asyncHandler(async (_req, res) => sendSuccess(res, await AuditLog.find({}).sort({ createdAt: -1 }).limit(150).lean())));
+
+// --- 8. Cloudinary Media Upload ---
+const uploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+    if (allowed.includes(file.mimetype)) cb(null, true);
+    else cb(new AppError('Only JPEG, PNG, WebP, or AVIF images up to 5MB are allowed', 400, 'INVALID_FILE_TYPE'));
+  },
+});
+
+router.post(
+  '/upload',
+  requirePermission('products:write'),
+  uploadMiddleware.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+      throw new AppError(
+        'Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+        503,
+        'CLOUDINARY_NOT_CONFIGURED'
+      );
+    }
+    if (!req.file) {
+      throw new AppError('No image file provided', 400, 'FILE_REQUIRED');
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'vasta/products';
+    const sigPayload = `folder=${folder}&timestamp=${timestamp}${env.CLOUDINARY_API_SECRET}`;
+    const signature = crypto.createHash('sha1').update(sigPayload).digest('hex');
+
+    const formData = new FormData();
+    formData.append('file', new Blob([new Uint8Array(req.file.buffer)], { type: req.file.mimetype }), req.file.originalname);
+    formData.append('api_key', env.CLOUDINARY_API_KEY);
+    formData.append('timestamp', String(timestamp));
+    formData.append('folder', folder);
+    formData.append('signature', signature);
+
+    const cloudRes = await fetch(
+      `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/image/upload`,
+      { method: 'POST', body: formData }
+    );
+    const cloudJson = (await cloudRes.json()) as { secure_url?: string; public_id?: string; error?: { message?: string } };
+    if (!cloudRes.ok || !cloudJson.secure_url) {
+      throw new AppError(cloudJson.error?.message || 'Cloudinary upload failed', 502, 'CLOUDINARY_UPLOAD_FAILED');
+    }
+
+    await recordAuditLog({
+      req,
+      actorEmail: req.user!.email,
+      actorRole: req.user!.roleName,
+      action: 'MEDIA_UPLOAD',
+      resourceType: 'CloudinaryAsset',
+      resourceId: cloudJson.public_id,
+      summary: `Uploaded asset ${cloudJson.public_id}`,
+    });
+
+    sendCreated(res, { url: cloudJson.secure_url, publicId: cloudJson.public_id }, 'Image uploaded');
+  })
+);
 
 export default router;

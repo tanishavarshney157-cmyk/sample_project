@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import admin from 'firebase-admin';
-import { env, isDevAuthEnabled, isProduction } from '../config/env.js';
+import { effectiveClientUrl, env, isDevAuthEnabled, isProduction } from '../config/env.js';
 import { Role, Session, User, type IUser, type RoleName } from '../models/index.js';
 import { AppError } from '../utils/appError.js';
 import { sendTransactionalEmail } from './emailService.js';
@@ -184,7 +184,7 @@ export async function registerCustomer(input: {
     emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
   });
 
-  const verifyUrl = `${env.CLIENT_URL}/verify-email?token=${rawVerificationToken}`;
+  const verifyUrl = `${effectiveClientUrl}/verify-email?token=${rawVerificationToken}`;
   await sendTransactionalEmail({
     userId: String(user._id),
     to: user.email,
@@ -457,7 +457,7 @@ export async function requestPasswordReset(email: string): Promise<{ resetToken?
   user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
   await user.save();
 
-  const resetUrl = `${env.CLIENT_URL}/reset-password?token=${rawReset}`;
+  const resetUrl = `${effectiveClientUrl}/reset-password?token=${rawReset}`;
   await sendTransactionalEmail({
     userId: String(user._id),
     to: user.email,

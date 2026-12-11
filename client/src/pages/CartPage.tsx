@@ -48,7 +48,7 @@ export function CartPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-10 md:px-10">
-      <PageMeta title="Shopping Bag | VASTA" canonicalPath="/cart" />
+      <PageMeta title="Shopping Bag | VASTA" canonicalPath="/cart" noIndex />
       <Breadcrumbs items={[{ label: 'Shopping Bag' }]} />
 
       <h1 className="font-display text-4xl text-[#063D30]">Your VASTA Shopping Bag</h1>

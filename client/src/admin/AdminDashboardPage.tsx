@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, getApiBaseUrl } from '../services/api';
 import { useAppStore } from '../store/useAppStore';
 import type { Category, OrderRecord, Product } from '../types';
 import { formatMoneyMinor } from '../utils/currency';
@@ -52,7 +52,10 @@ export function AdminDashboardPage() {
     netWeightGrams: 5.0,
     basePriceInr: 75000,
     shortDescription: '',
+    imageUrl: '/images/products/solitaire-ring.png',
   });
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const accessToken = useAppStore((s) => s.accessToken);
 
   // New Metal Rate Form
   const [rateForm, setRateForm] = useState({ purity: '22K', ratePerGramInr: 7200 });
@@ -201,7 +204,7 @@ export function AdminDashboardPage() {
         metalPurity: newProd.metalPurity,
         netWeightGrams: Number(newProd.netWeightGrams),
         grossWeightGrams: Number(newProd.netWeightGrams) + 0.3,
-        images: [{ url: '/images/products/solitaire-ring.png', alt: newProd.name, isPrimary: true }],
+        images: [{ url: newProd.imageUrl || '/images/products/solitaire-ring.png', alt: newProd.name, isPrimary: true }],
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
@@ -247,7 +250,7 @@ export function AdminDashboardPage() {
   if (!user) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#10251E] p-6 text-center text-[#FAF7EF]">
-        <PageMeta title="Admin Portal | VASTA" />
+        <PageMeta title="Admin Portal | VASTA" noIndex />
         <VastaLogo variant="light" />
         <h1 className="mt-6 font-display text-4xl text-white">VASTA Administration</h1>
         <p className="mt-2 text-sm text-[#E8D5AD]/80">
@@ -424,12 +427,30 @@ export function AdminDashboardPage() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <h1 className="font-display text-3xl text-[#063D30]">Product Catalogue Management</h1>
-                <a
-                  href="/api/v1/admin/products/export/csv"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`${getApiBaseUrl()}/admin/products/export/csv`, {
+                        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+                        credentials: 'include',
+                      });
+                      if (!res.ok) throw new Error('Unable to export CSV');
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'vasta-products-export.csv';
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    } catch (err) {
+                      addToast(err instanceof Error ? err.message : 'Export failed', 'error');
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 border border-[#063D30] bg-white px-4 py-2 text-xs uppercase tracking-wider text-[#063D30]"
                 >
                   <Download className="h-3.5 w-3.5" /> Export CSV
-                </a>
+                </button>
               </div>
 
               <form
@@ -457,6 +478,32 @@ export function AdminDashboardPage() {
                   </select>
                   <input type="number" step="0.1" placeholder="Weight (g)" value={newProd.netWeightGrams} onChange={(e) => setNewProd({ ...newProd, netWeightGrams: Number(e.target.value) })} className="border border-[#063D30]/20 px-3 py-2" />
                   <input type="number" placeholder="Price (INR)" value={newProd.basePriceInr} onChange={(e) => setNewProd({ ...newProd, basePriceInr: Number(e.target.value) })} className="border border-[#063D30]/20 px-3 py-2" />
+                  <input placeholder="Image URL" value={newProd.imageUrl} onChange={(e) => setNewProd({ ...newProd, imageUrl: e.target.value })} className="border border-[#063D30]/20 px-3 py-2 sm:col-span-2" />
+                  <label className="flex cursor-pointer items-center justify-center border border-[#063D30]/30 bg-[#FAF7EF] px-3 py-2 text-[#063D30]">
+                    <span>{uploadingImage ? 'Uploading...' : 'Upload Image (Cloudinary)'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      className="hidden"
+                      disabled={uploadingImage}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingImage(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append('file', file);
+                          const res = await api.post<{ data: { url: string } }>('/admin/upload', fd);
+                          setNewProd((prev) => ({ ...prev, imageUrl: res.data.url }));
+                          addToast('Image uploaded to Cloudinary', 'success');
+                        } catch (err) {
+                          addToast(err instanceof Error ? err.message : 'Upload failed', 'error');
+                        } finally {
+                          setUploadingImage(false);
+                        }
+                      }}
+                    />
+                  </label>
                   <button type="submit" className="bg-[#063D30] px-4 py-2 uppercase tracking-wider text-white">
                     Create Product
                   </button>
